@@ -4,11 +4,16 @@ __pycache__/
 venv/
 .venv/
 env/
+*.egg-info/
+
+# Test caches
+.pytest_cache/
 
 # Node
 node_modules/
 dist/
 build/
+*.tsbuildinfo
 
 # Environment variables
 .env
@@ -18,6 +23,9 @@ build/
 # Database
 *.db
 *.sqlite3
+
+# Local document storage (STORAGE_BACKEND=local)
+backend/storage/
 
 # IDE
 .vscode/
