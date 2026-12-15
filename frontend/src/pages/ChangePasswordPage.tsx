@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiClient } from "@/api/client";
+import { extractApiError } from "@/api/errors";
 import { useAuth } from "@/context/AuthContext";
 
 export function ChangePasswordPage() {
@@ -27,8 +28,8 @@ export function ChangePasswordPage() {
       });
       await logout();
       navigate("/login");
-    } catch (err: any) {
-      setError(err?.response?.data?.detail || "Failed to change password.");
+    } catch (err: unknown) {
+      setError(extractApiError(err, "Failed to change password."));
     } finally {
       setSubmitting(false);
     }

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { apiClient } from "@/api/client";
+import { extractApiError } from "@/api/errors";
 
 export function ForgotPasswordPage() {
   const navigate = useNavigate();
@@ -18,8 +19,8 @@ export function ForgotPasswordPage() {
       const res = await apiClient.post("/auth/forgot-password", { email });
       setMessage(res.data.message);
       setStep("reset");
-    } catch (err: any) {
-      setError(err?.response?.data?.detail || "Unable to send reset code.");
+    } catch (err: unknown) {
+      setError(extractApiError(err, "Unable to send reset code."));
     }
   };
 
@@ -33,8 +34,8 @@ export function ForgotPasswordPage() {
         new_password: newPassword,
       });
       navigate("/login");
-    } catch (err: any) {
-      setError(err?.response?.data?.detail || "Invalid or expired reset code.");
+    } catch (err: unknown) {
+      setError(extractApiError(err, "Invalid or expired reset code."));
     }
   };
 

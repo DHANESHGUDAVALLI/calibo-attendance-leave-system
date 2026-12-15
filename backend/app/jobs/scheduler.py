@@ -3,6 +3,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core import routes
 from app.db.seed import DEFAULT_SYSTEM_SETTINGS
 from app.db.session import SessionLocal
 from app.models.academy import Learner
@@ -63,7 +64,7 @@ def run_pending_leave_reminders(db: Session) -> int:
                 "PENDING_LEAVE_REMINDER",
                 "leave_application",
                 app_obj.id,
-                "/leaves",
+                routes.LEAVES,
             )
             queue_email_notification(db, u.email, "PENDING_LEAVE_REMINDER", n.title, n.message, n.id)
 

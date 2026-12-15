@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { AppShell } from "@/components/AppShell";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { LoginPage } from "@/pages/LoginPage";
 import { ForgotPasswordPage } from "@/pages/ForgotPasswordPage";
 import { ChangePasswordPage } from "@/pages/ChangePasswordPage";
@@ -10,6 +11,7 @@ import { DashboardPage } from "@/pages/DashboardPage";
 import { AttendancePage } from "@/pages/AttendancePage";
 import { LeavesPage } from "@/pages/LeavesPage";
 import { ReportsPage } from "@/pages/ReportsPage";
+import { NotFoundPage } from "@/pages/NotFoundPage";
 import {
   AdminBatchesPage,
   AdminCoursesPage,
@@ -53,24 +55,26 @@ export function App() {
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
           <BrowserRouter>
-            <Routes>
-              <Route path="/login" element={<LoginPage />} />
-              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-              <Route path="/change-password" element={<PasswordChangeRoute><ChangePasswordPage /></PasswordChangeRoute>} />
-              <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
-              <Route path="/attendance" element={<ProtectedRoute><AttendancePage /></ProtectedRoute>} />
-              <Route path="/leaves" element={<ProtectedRoute><LeavesPage /></ProtectedRoute>} />
-              <Route path="/reports" element={<ProtectedRoute><ReportsPage /></ProtectedRoute>} />
+            <ErrorBoundary>
+              <Routes>
+                <Route path="/login" element={<LoginPage />} />
+                <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                <Route path="/change-password" element={<PasswordChangeRoute><ChangePasswordPage /></PasswordChangeRoute>} />
+                <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
+                <Route path="/attendance" element={<ProtectedRoute><AttendancePage /></ProtectedRoute>} />
+                <Route path="/leaves" element={<ProtectedRoute><LeavesPage /></ProtectedRoute>} />
+                <Route path="/reports" element={<ProtectedRoute><ReportsPage /></ProtectedRoute>} />
 
-              <Route path="/admin/courses" element={<ProtectedRoute roles={["ADMIN"]}><AdminCoursesPage /></ProtectedRoute>} />
-              <Route path="/admin/batches" element={<ProtectedRoute roles={["ADMIN"]}><AdminBatchesPage /></ProtectedRoute>} />
-              <Route path="/admin/trainers" element={<ProtectedRoute roles={["ADMIN"]}><AdminTrainersPage /></ProtectedRoute>} />
-              <Route path="/admin/learners" element={<ProtectedRoute roles={["ADMIN"]}><AdminLearnersPage /></ProtectedRoute>} />
-              <Route path="/admin/holidays" element={<ProtectedRoute roles={["ADMIN"]}><AdminHolidaysPage /></ProtectedRoute>} />
-              <Route path="/admin/settings" element={<ProtectedRoute roles={["ADMIN"]}><AdminSettingsPage /></ProtectedRoute>} />
+                <Route path="/admin/courses" element={<ProtectedRoute roles={["ADMIN"]}><AdminCoursesPage /></ProtectedRoute>} />
+                <Route path="/admin/batches" element={<ProtectedRoute roles={["ADMIN"]}><AdminBatchesPage /></ProtectedRoute>} />
+                <Route path="/admin/trainers" element={<ProtectedRoute roles={["ADMIN"]}><AdminTrainersPage /></ProtectedRoute>} />
+                <Route path="/admin/learners" element={<ProtectedRoute roles={["ADMIN"]}><AdminLearnersPage /></ProtectedRoute>} />
+                <Route path="/admin/holidays" element={<ProtectedRoute roles={["ADMIN"]}><AdminHolidaysPage /></ProtectedRoute>} />
+                <Route path="/admin/settings" element={<ProtectedRoute roles={["ADMIN"]}><AdminSettingsPage /></ProtectedRoute>} />
 
-              <Route path="*" element={<Navigate to="/dashboard" replace />} />
-            </Routes>
+                <Route path="*" element={<NotFoundPage />} />
+              </Routes>
+            </ErrorBoundary>
           </BrowserRouter>
         </AuthProvider>
       </QueryClientProvider>

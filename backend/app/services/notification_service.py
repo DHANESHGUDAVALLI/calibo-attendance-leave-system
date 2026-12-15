@@ -5,6 +5,7 @@ from email.message import EmailMessage
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core import routes
 from app.core.config import get_settings
 from app.db.seed import DEFAULT_SYSTEM_SETTINGS
 from app.models.academy import Batch, Learner, LearnerBatch, Trainer, TrainerBatch
@@ -148,7 +149,7 @@ def notify_account_created(db: Session, user: User, temp_password: str) -> None:
         "ACCOUNT_CREATED",
         "user",
         user.id,
-        "/change-password",
+        routes.CHANGE_PASSWORD,
     )
     queue_email_notification(
         db,
@@ -181,7 +182,7 @@ def notify_leave_submitted(db: Session, app_obj: LeaveApplication, learner: Lear
             "LEAVE_SUBMITTED",
             "leave_application",
             app_obj.id,
-            "/leaves",
+            routes.LEAVES,
         )
         queue_email_notification(
             db,
@@ -207,7 +208,7 @@ def notify_leave_decision(
         "LEAVE_DECISION",
         "leave_application",
         app_obj.id,
-        "/leaves",
+        routes.LEAVES,
     )
     queue_email_notification(db, learner_user.email, "LEAVE_DECISION", n.title, msg, n.id)
 
@@ -222,7 +223,7 @@ def notify_leave_revoked(db: Session, learner_user: User, app_obj: LeaveApplicat
         "LEAVE_REVOKED",
         "leave_application",
         app_obj.id,
-        "/leaves",
+        routes.LEAVES,
     )
     queue_email_notification(db, learner_user.email, "LEAVE_REVOKED", n.title, msg, n.id)
 
@@ -237,7 +238,7 @@ def notify_attendance_corrected(db: Session, learner_user: User, attendance_date
         "ATTENDANCE_CORRECTED",
         "attendance",
         None,
-        "/my-attendance",
+        routes.ATTENDANCE,
     )
     queue_email_notification(db, learner_user.email, "ATTENDANCE_CORRECTED", n.title, msg, n.id)
 
@@ -245,7 +246,7 @@ def notify_attendance_corrected(db: Session, learner_user: User, attendance_date
 def notify_transfer_scheduled(db: Session, learner_user: User, target_batch: Batch, effective_date: date) -> None:
     msg = f"Your batch transfer to {target_batch.batch_name} is scheduled for {effective_date.isoformat()}."
     n = create_notification(
-        db, learner_user.id, "Batch Transfer Scheduled", msg, "BATCH_TRANSFER", "batch", target_batch.id, "/dashboard"
+        db, learner_user.id, "Batch Transfer Scheduled", msg, "BATCH_TRANSFER", "batch", target_batch.id, routes.DASHBOARD
     )
     queue_email_notification(db, learner_user.email, "BATCH_TRANSFER", n.title, msg, n.id)
     for admin in _get_active_admin_users(db):
@@ -257,7 +258,7 @@ def notify_transfer_scheduled(db: Session, learner_user: User, target_batch: Bat
             "BATCH_TRANSFER",
             "batch",
             target_batch.id,
-            "/learners",
+            routes.ADMIN_LEARNERS,
         )
 
 
@@ -266,7 +267,7 @@ def notify_transfer_effective(
 ) -> None:
     msg = f"Your transfer from {prev_batch.batch_name} to {target_batch.batch_name} is now effective ({effective_date.isoformat()})."
     n = create_notification(
-        db, learner_user.id, "Batch Transfer Effective", msg, "BATCH_TRANSFER", "batch", target_batch.id, "/dashboard"
+        db, learner_user.id, "Batch Transfer Effective", msg, "BATCH_TRANSFER", "batch", target_batch.id, routes.DASHBOARD
     )
     queue_email_notification(db, learner_user.email, "BATCH_TRANSFER", n.title, msg, n.id)
 
@@ -279,7 +280,7 @@ def notify_transfer_effective(
             "BATCH_TRANSFER",
             "batch",
             target_batch.id,
-            "/batches",
+            routes.ATTENDANCE,
         )
 
 
@@ -303,7 +304,7 @@ def notify_holiday_change(db: Session, holiday: Holiday, action: str) -> None:
                     "HOLIDAY_UPDATED",
                     "holiday",
                     holiday.id,
-                    "/dashboard",
+                    routes.DASHBOARD,
                 )
         lbs = db.scalars(
             select(LearnerBatch).where(LearnerBatch.batch_id == bid, LearnerBatch.status == AssignmentStatus.ACTIVE)
@@ -322,5 +323,5 @@ def notify_holiday_change(db: Session, holiday: Holiday, action: str) -> None:
                         "HOLIDAY_UPDATED",
                         "holiday",
                         holiday.id,
-                        "/my-attendance",
+                        routes.ATTENDANCE,
                     )

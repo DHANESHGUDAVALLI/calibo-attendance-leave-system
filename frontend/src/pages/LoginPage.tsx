@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { extractApiError } from "@/api/errors";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { Moon, Sun } from "lucide-react";
@@ -35,8 +36,8 @@ export function LoginPage() {
       } else {
         navigate("/dashboard");
       }
-    } catch (err: any) {
-      setError(err?.response?.data?.detail || "Invalid credentials or account temporarily unavailable.");
+    } catch (err: unknown) {
+      setError(extractApiError(err, "Invalid credentials or account temporarily unavailable."));
     }
   };
 
@@ -51,8 +52,25 @@ export function LoginPage() {
       </button>
 
       <div className="w-full max-w-md bg-card border border-border rounded-2xl p-6 shadow-sm">
-        <h1 className="text-2xl font-bold text-center text-primary">Calibo AI Academy</h1>
-        <p className="text-sm text-muted-foreground text-center mt-1">Attendance & Leave Tracking System</p>
+        <div className="flex flex-col items-center mb-6">
+  <img
+    src={
+      theme === "dark"
+        ? "/assets/logos/dark_logo1.png"
+        : "/assets/logos/logo_with_text.png"
+    }
+    alt="Calibo AI Academy"
+    className="h-16 w-auto max-w-[240px] object-contain"
+  />
+
+  <h1 className="text-xl font-bold mt-4">Welcome Back</h1>
+  <p className="text-sm text-muted-foreground mt-1">
+    Sign in to Calibo Attend
+  </p>
+  <p className="text-xs text-muted-foreground mt-1">
+    Smart Attendance. Simplified Management.
+  </p>
+</div>
 
         {error && (
           <div className="mt-4 p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-600 text-sm">

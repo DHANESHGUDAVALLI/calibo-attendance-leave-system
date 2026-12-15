@@ -15,6 +15,7 @@ import {
   Moon,
   Settings,
   Sun,
+
   UserCheck,
   Users,
   X,
@@ -22,7 +23,71 @@ import {
 import { apiClient } from "@/api/client";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
-import type { NotificationItem } from "@/types";
+import type { NotificationItem, UserRole } from "@/types";
+
+const FALLBACK_ROUTE = "/dashboard";
+
+/** Screens declared in `App.tsx` that every authenticated role can open. */
+const SHARED_ROUTES: ReadonlySet<string> = new Set([
+  "/dashboard",
+  "/attendance",
+  "/leaves",
+  "/reports",
+  "/change-password",
+]);
+
+/** Screens guarded by `ProtectedRoute roles={["ADMIN"]}` in `App.tsx`. */
+const ADMIN_ROUTES: ReadonlySet<string> = new Set([
+  "/admin/courses",
+  "/admin/batches",
+  "/admin/trainers",
+  "/admin/learners",
+  "/admin/holidays",
+  "/admin/settings",
+]);
+
+const ROLE_ROUTES: Record<UserRole, ReadonlySet<string>> = {
+  ADMIN: new Set([...SHARED_ROUTES, ...ADMIN_ROUTES]),
+  TRAINER: SHARED_ROUTES,
+  LEARNER: SHARED_ROUTES,
+};
+
+/**
+ * Older notifications stored `target_route` values that are not real app routes
+ * (e.g. `/my-attendance`). Resolve them per role, because several management
+ * screens only exist for admins.
+ */
+const LEGACY_ROUTES: Record<string, (role: UserRole) => string | null> = {
+  "/my-attendance": () => "/attendance",
+  "/batches": (role) =>
+    role === "ADMIN" ? "/admin/batches" : role === "TRAINER" ? "/attendance" : null,
+  "/trainers": (role) => (role === "ADMIN" ? "/admin/trainers" : null),
+  "/learners": (role) => (role === "ADMIN" ? "/admin/learners" : null),
+  "/courses": (role) => (role === "ADMIN" ? "/admin/courses" : null),
+  "/holidays": (role) => (role === "ADMIN" ? "/admin/holidays" : null),
+  "/settings": (role) => (role === "ADMIN" ? "/admin/settings" : null),
+};
+
+/**
+ * Map a notification's `target_route` to a path the current role may open.
+ * Known routes pass through, legacy values are aliased, and anything unusable
+ * becomes the dashboard — navigating to an unknown path would show the 404 page.
+ */
+export function resolveNotificationRoute(
+  targetRoute: string | null | undefined,
+  role: UserRole | undefined,
+): string {
+  const trimmed = targetRoute?.trim();
+  if (!trimmed || !role || !trimmed.startsWith("/")) return FALLBACK_ROUTE;
+
+  // Normalize a trailing slash so "/leaves/" is treated like "/leaves".
+  const route = trimmed.length > 1 ? trimmed.replace(/\/+$/, "") : trimmed;
+  if (!route.startsWith("/")) return FALLBACK_ROUTE;
+
+  const allowed = ROLE_ROUTES[role];
+  const resolved = LEGACY_ROUTES[route]?.(role) ?? route;
+  return allowed.has(resolved) ? resolved : FALLBACK_ROUTE;
+}
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
@@ -85,14 +150,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="h-16 flex items-center justify-between px-4 border-b border-border">
-          <Link to="/dashboard" className="font-bold text-lg text-primary tracking-tight">
-            Calibo AI Academy
+        <div className="h-20 flex items-center justify-between px-4 border-b border-border">
+          <Link to="/dashboard" className="flex items-center min-w-0">
+            <img
+              src={
+  theme === "dark"
+    ? "/assets/logos/logo_calibo_dark.png"
+    : "/assets/logos/logo_with_text.png"
+}
+              alt="Calibo AI Academy"
+              className="h-14 w-auto max-w-[230px] object-contain"
+            />
           </Link>
-          <button className="md:hidden p-1" onClick={() => setSidebarOpen(false)}>
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+          <button
+            className="md:hidden p-1"
+            onClick={() => setSidebarOpen(false)}
+    aria-label="Close sidebar"
+  >
+    <X className="w-5 h-5" />
+  </button>
+</div>
         <nav className="p-3 space-y-1">
           {navItems.map((item) => {
             const Icon = item.icon;
@@ -173,7 +250,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           onClick={() => {
                             if (!n.is_read) markRead.mutate(n.id);
                             setNotifOpen(false);
-                            if (n.target_route) navigate(n.target_route);
+                            if (n.target_route) navigate(resolveNotificationRoute(n.target_route, user?.role));
                           }}
                           className={`w-full text-left p-3 hover:bg-muted/60 transition-colors ${
                             !n.is_read ? "bg-primary/5" : ""

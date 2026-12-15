@@ -48,6 +48,34 @@ def schedule_or_execute_transfer(
     if current_lb.batch_id == target_batch_id:
         raise HTTPException(status_code=400, detail="Learner is already assigned to the target batch.")
 
+    # The effective date must be a real day inside the target batch, and the
+    # transfer must produce a valid (non-empty) interval in the current batch.
+    if not (target_batch.start_date <= effective_date <= target_batch.end_date):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Transfer effective date must fall within the target batch dates "
+                f"({target_batch.start_date.isoformat()} to {target_batch.end_date.isoformat()})."
+            ),
+        )
+    if effective_date <= current_lb.effective_start_date:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Transfer effective date must be after the current batch assignment start date "
+                f"({current_lb.effective_start_date.isoformat()})."
+            ),
+        )
+    current_batch = db.get(Batch, current_lb.batch_id)
+    if current_batch and effective_date > current_batch.end_date:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Transfer effective date cannot be after the current batch end date "
+                f"({current_batch.end_date.isoformat()})."
+            ),
+        )
+
     # Block transfer if learner has APPROVED leaves covering dates >= effective_date
     future_approved = db.scalars(
         select(LeaveApplication).where(

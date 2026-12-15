@@ -498,6 +498,14 @@ def create_learner(
     batch = db.get(Batch, payload.batch_id)
     if not batch or batch.status != BatchStatus.ACTIVE:
         raise HTTPException(status_code=400, detail="An active batch must be assigned during learner registration.")
+    if not (batch.start_date <= payload.joining_date <= batch.end_date):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Joining date must fall within the assigned batch dates "
+                f"({batch.start_date.isoformat()} to {batch.end_date.isoformat()})."
+            ),
+        )
 
     email = payload.email.strip().lower()
     username = payload.username.strip()
@@ -558,6 +566,26 @@ def update_learner(
     l = db.get(Learner, learner_id)
     if not l:
         raise HTTPException(status_code=404, detail="Learner not found.")
+    # Validate before mutating so a rejected request leaves the row untouched.
+    if payload.joining_date is not None:
+        current_lb = db.scalar(
+            select(LearnerBatch).where(
+                LearnerBatch.learner_id == l.id,
+                LearnerBatch.status == AssignmentStatus.ACTIVE,
+            )
+        )
+        if current_lb:
+            current_batch = db.get(Batch, current_lb.batch_id)
+            if current_batch and not (
+                current_batch.start_date <= payload.joining_date <= current_batch.end_date
+            ):
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        "Joining date must fall within the learner's current batch dates "
+                        f"({current_batch.start_date.isoformat()} to {current_batch.end_date.isoformat()})."
+                    ),
+                )
     if payload.full_name is not None:
         l.full_name = payload.full_name.strip()
     if payload.mobile_number is not None:
