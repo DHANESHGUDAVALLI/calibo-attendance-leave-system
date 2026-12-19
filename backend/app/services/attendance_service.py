@@ -72,6 +72,21 @@ def mark_batch_attendance(
     attendance_date: date,
     items: list[AttendanceMarkItem],
 ) -> int:
+    seen: set[int] = set()
+    duplicates: list[int] = []
+    for item in items:
+        if item.learner_id in seen and item.learner_id not in duplicates:
+            duplicates.append(item.learner_id)
+        seen.add(item.learner_id)
+    if duplicates:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Duplicate learner_id values are not allowed in attendance items: "
+                + ", ".join(str(learner_id) for learner_id in duplicates)
+            ),
+        )
+
     today = date.today()
     if attendance_date > today:
         raise HTTPException(status_code=400, detail="Attendance cannot be marked or corrected for future dates.")

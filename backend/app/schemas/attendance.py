@@ -34,6 +34,21 @@ class BulkAttendanceMarkRequest(BaseModel):
     attendance_date: date
     items: list[AttendanceMarkItem] = Field(..., min_length=1)
 
+    @model_validator(mode="after")
+    def _reject_duplicate_learners(self) -> "BulkAttendanceMarkRequest":
+        seen: set[int] = set()
+        duplicates: list[int] = []
+        for item in self.items:
+            if item.learner_id in seen and item.learner_id not in duplicates:
+                duplicates.append(item.learner_id)
+            seen.add(item.learner_id)
+        if duplicates:
+            raise ValueError(
+                "Duplicate learner_id values are not allowed in attendance items: "
+                + ", ".join(str(learner_id) for learner_id in duplicates)
+            )
+        return self
+
 
 class AdminOverrideAttendanceRequest(BaseModel):
     learner_id: int
