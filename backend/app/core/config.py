@@ -138,6 +138,10 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
     COOKIE_SECURE: bool = False
     COOKIE_SAMESITE: str = "lax"
+    # Comma-separated IP addresses or CIDRs of reverse proxies whose forwarded
+    # client-IP headers (X-Forwarded-For / X-Real-IP) are trusted. Empty means
+    # forwarded headers are ignored and the direct peer address is used.
+    TRUSTED_PROXIES: str = ""
     PASSWORD_RESET_EXPIRE_MINUTES: int = 15
     ACCOUNT_LOCKOUT_ATTEMPTS: int = 5
     ACCOUNT_LOCKOUT_MINUTES: int = 15

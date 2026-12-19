@@ -14,7 +14,12 @@ os.environ.setdefault("SEED_ADMIN_EMAIL", "admin@calibo.ai")
 os.environ.setdefault("SEED_ADMIN_USERNAME", "admin")
 os.environ.setdefault("SEED_ADMIN_PASSWORD", "ChangeMe@123!")
 
-from app.core.security import auth_rate_limiter
+from app.core.security import (
+    auth_rate_limiter,
+    password_reset_attempt_limiter,
+    password_reset_request_limiter,
+    password_reset_token_limiter,
+)
 from app.db.base import Base
 from app.db.seed import seed_defaults
 from app.db.session import get_db
@@ -41,6 +46,9 @@ def db_session():
     session = TestingSessionLocal()
     seed_defaults(session)
     auth_rate_limiter.reset()
+    password_reset_request_limiter.reset()
+    password_reset_attempt_limiter.reset()
+    password_reset_token_limiter.reset()
     try:
         yield session
     finally:

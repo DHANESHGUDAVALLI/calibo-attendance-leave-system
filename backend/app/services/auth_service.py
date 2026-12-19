@@ -1,3 +1,4 @@
+import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -13,6 +14,9 @@ from app.core.security import (
     generate_otp,
     hash_password,
     hash_token,
+    password_reset_attempt_limiter,
+    password_reset_request_limiter,
+    password_reset_token_limiter,
     validate_password_complexity,
     verify_password,
 )
@@ -290,14 +294,33 @@ def change_user_password(
 
 def create_password_reset_otp(db: Session, email: str, ip_address: str | None = None) -> tuple[User | None, str | None]:
     settings = get_settings()
-    user = db.scalar(select(User).where(User.email == email.strip().lower()))
+    user = db.scalar(
+        select(User)
+        .where(User.email == email.strip().lower())
+        .with_for_update()
+    )
     if not user or not user.is_active:
         log_security_event(db, "PASSWORD_RESET_REQUESTED_UNKNOWN", None, ip_address, None)
         db.commit()
         return None, None
 
-    otp = generate_otp(6)
+    if not password_reset_request_limiter.check(f"reset_request:{user.id}"):
+        log_security_event(db, "PASSWORD_RESET_REQUEST_THROTTLED", user.id, ip_address, None)
+        db.commit()
+        return None, None
+
     now = _utcnow()
+    # Only one OTP may be active per account: invalidate every previous unused
+    # token before issuing the new one.
+    db.execute(
+        update(PasswordResetToken)
+        .where(
+            PasswordResetToken.user_id == user.id,
+            PasswordResetToken.used_at.is_(None),
+        )
+        .values(used_at=now)
+    )
+    otp = generate_otp(6)
     prt = PasswordResetToken(
         user_id=user.id,
         token_hash=hash_token(otp),
@@ -317,25 +340,70 @@ def reset_password_with_otp(
     ip_address: str | None = None,
 ) -> None:
     now = _utcnow()
-    user = db.scalar(select(User).where(User.email == email.strip().lower()))
+    # Lock the User row first, matching create_password_reset_otp(), so both
+    # functions acquire locks in the same User -> PasswordResetToken order.
+    user = db.scalar(
+        select(User)
+        .where(User.email == email.strip().lower())
+        .with_for_update()
+    )
     if not user or not user.is_active:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired reset token.")
 
+    if not password_reset_attempt_limiter.check(f"reset_attempt:{user.id}"):
+        log_security_event(db, "PASSWORD_RESET_ATTEMPT_THROTTLED", user.id, ip_address, None)
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many password reset attempts. Please try again later.",
+        )
+
+    # Only the most recent unused token for an account is accepted. Lock the
+    # row so concurrent attempts cannot race past the attempt limit.
     prt = db.scalar(
         select(PasswordResetToken)
         .where(
             PasswordResetToken.user_id == user.id,
-            PasswordResetToken.token_hash == hash_token(token_or_otp.strip()),
             PasswordResetToken.used_at.is_(None),
         )
-        .order_by(PasswordResetToken.created_at.desc())
+        .order_by(PasswordResetToken.created_at.desc(), PasswordResetToken.id.desc())
+        .with_for_update()
     )
     if not prt:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired reset token.")
 
     expires_at = _ensure_utc(prt.expires_at)
     if not expires_at or expires_at <= now:
+        prt.used_at = now
+        db.commit()
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Reset token has expired.")
+
+    attempt_key = f"reset_token:{prt.id}"
+    if not password_reset_token_limiter.check(attempt_key):
+        prt.used_at = now
+        log_security_event(
+            db,
+            "PASSWORD_RESET_MAX_ATTEMPTS",
+            user.id,
+            ip_address,
+            {"token_id": prt.id},
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many invalid reset attempts. Please request a new reset code.",
+        )
+
+    if not secrets.compare_digest(prt.token_hash, hash_token(token_or_otp.strip())):
+        log_security_event(
+            db,
+            "PASSWORD_RESET_FAILED",
+            user.id,
+            ip_address,
+            {"token_id": prt.id},
+        )
+        db.commit()
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired reset token.")
 
     if verify_password(new_password, user.password_hash):
         raise HTTPException(
@@ -347,7 +415,17 @@ def reset_password_with_otp(
     if errors:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=" ".join(errors))
 
-    prt.used_at = now
+    # Invalidate every unused token for this user, including any legacy rows
+    # left active before single-active-token enforcement existed. This runs in
+    # the same transaction as the password update below.
+    db.execute(
+        update(PasswordResetToken)
+        .where(
+            PasswordResetToken.user_id == user.id,
+            PasswordResetToken.used_at.is_(None),
+        )
+        .values(used_at=now)
+    )
     user.password_hash = hash_password(new_password)
     user.must_change_password = False
     user.failed_login_attempts = 0

@@ -1,3 +1,5 @@
+from urllib.parse import urlsplit
+
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
 
@@ -58,6 +60,45 @@ def _enforce_rate_limit(request: Request, action: str) -> None:
         )
 
 
+def _normalize_origin(value: str) -> str | None:
+    try:
+        parts = urlsplit(value.strip())
+        if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
+            return None
+        port = parts.port
+    except ValueError:
+        return None
+    scheme = parts.scheme.lower()
+    host = parts.hostname.lower()
+    if port is None:
+        port = 443 if scheme == "https" else 80
+    if ":" in host:
+        host = f"[{host}]"
+    return f"{scheme}://{host}:{port}"
+
+
+def _validate_csrf_origin(request: Request) -> None:
+    """Reject cookie-authenticated state changes from untrusted browser origins.
+
+    Browsers send ``Origin`` on cross-origin and same-origin POST requests; the
+    ``Referer`` header is used as a fallback. If neither header is present the
+    request is treated as a non-browser client (SameSite cookies remain the
+    baseline protection for browser requests).
+    """
+    allowed = _normalize_origin(get_settings().FRONTEND_ORIGIN)
+    origin = request.headers.get("origin")
+    if origin is not None:
+        candidate = _normalize_origin(origin)
+        if candidate is None or allowed is None or candidate != allowed:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid request origin.")
+        return
+    referer = request.headers.get("referer")
+    if referer:
+        candidate = _normalize_origin(referer)
+        if candidate is None or allowed is None or candidate != allowed:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid request origin.")
+
+
 @router.post("/login", response_model=TokenResponse)
 def login(
     payload: LoginRequest,
@@ -84,6 +125,8 @@ def refresh(
     calibo_refresh_token: str | None = Cookie(default=None),
     db: Session = Depends(get_db),
 ) -> TokenResponse:
+    _enforce_rate_limit(request, "refresh")
+    _validate_csrf_origin(request)
     if not calibo_refresh_token:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Refresh token missing.")
     user, access_token, new_raw_refresh = rotate_refresh_token(
@@ -103,6 +146,8 @@ def logout(
     calibo_refresh_token: str | None = Cookie(default=None),
     db: Session = Depends(get_db),
 ) -> MessageResponse:
+    _enforce_rate_limit(request, "logout")
+    _validate_csrf_origin(request)
     logout_session(db, calibo_refresh_token, None, get_client_ip(request))
     _clear_refresh_cookie(response)
     return MessageResponse(message="Logged out successfully.")

@@ -8,7 +8,7 @@ from typing import Any
 
 import jwt
 from argon2 import PasswordHasher
-from argon2.exceptions import VerifyMismatchError
+from argon2.exceptions import Argon2Error, InvalidHashError
 
 from app.core.config import get_settings
 
@@ -20,9 +20,11 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(password: str, password_hash: str) -> bool:
+    if not isinstance(password_hash, str) or not password_hash:
+        return False
     try:
         return _ph.verify(password_hash, password)
-    except VerifyMismatchError:
+    except (Argon2Error, InvalidHashError, ValueError, TypeError):
         return False
 
 
@@ -98,3 +100,13 @@ class SlidingWindowRateLimiter:
 
 
 auth_rate_limiter = SlidingWindowRateLimiter(max_requests=20, window_seconds=60)
+
+# Password-reset protections. Kept as separate limiters so login/refresh/logout
+# traffic and password resets cannot starve one another.
+# - request: max OTP emails per account per 15 minutes.
+# - attempt: max reset attempts per account per 15 minutes.
+# - token: max verification attempts for a single OTP token over its lifetime
+#   (the token itself expires after PASSWORD_RESET_EXPIRE_MINUTES, default 15).
+password_reset_request_limiter = SlidingWindowRateLimiter(max_requests=3, window_seconds=900)
+password_reset_attempt_limiter = SlidingWindowRateLimiter(max_requests=10, window_seconds=900)
+password_reset_token_limiter = SlidingWindowRateLimiter(max_requests=5, window_seconds=86400)
